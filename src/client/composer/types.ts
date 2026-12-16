@@ -13,6 +13,8 @@ export type DictionaryEntry = {
 export type Dictionary = {
   id: string;
   name: string;
+  placeholderPrefix: string;
+  placeholderSuffix: string;
   entries: DictionaryEntry[];
 };
 

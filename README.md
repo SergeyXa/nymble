@@ -19,6 +19,10 @@ John Smith    -> {CEO}
 Acme Ltd      -> {T company}
 ```
 
+Each dictionary has its own placeholder prefix and suffix. The defaults are
+`{` and `}`, and they can be changed in the dictionary editor to formats such
+as `{{CEO}}` or `<CEO>`.
+
 The first value is the primary value used when restoring placeholders. Other
 values act as aliases during depersonalization.
 
@@ -171,6 +175,23 @@ Verify the installation:
 curl http://127.0.0.1:3100/api/health
 curl http://127.0.0.1:3100/api/config
 ```
+
+### Dictionary transform API
+
+`POST /api/dictionary-transform` performs dictionary-only transformation and
+never calls Presidio. Select a dictionary by `dictionaryId` (from
+`GET /api/dictionaries`) or by its exact `dictionaryName`:
+
+```bash
+curl -X POST http://127.0.0.1:3100/api/dictionary-transform \
+  -H 'Content-Type: application/json' \
+  -d '{"dictionaryName":"{Work}","direction":"depersonalize","text":"Alex Morgan joined the call."}'
+```
+
+`direction` accepts `depersonalize` or `personalize`. The response contains
+`resultText` and a `replacements` array with source and result offsets. Unlike
+the composer endpoint, it contains no leak findings because leak detection is
+not run.
 
 The default endpoint is intended for a local reverse proxy. To choose a
 different runtime path, port, bind address, Presidio resource limit, or leak

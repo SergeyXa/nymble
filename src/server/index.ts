@@ -9,7 +9,7 @@ import { JsonDictionaryStore, DictionaryValidationError } from "./dictionaryStor
 import { composerPage, dictionariesPage } from "./pages.js";
 import { createLeakDetectionService } from "./services/leakDetectionService.js";
 import { depersonalize, personalize } from "./transform.js";
-import type { SaveDictionary, TransformDirection } from "./types.js";
+import type { Dictionary, SaveDictionary, TransformDirection } from "./types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const sourceRoot = path.resolve(__dirname, "..");
@@ -122,9 +122,7 @@ app.post<{
       return reply.code(404).send({ error: "Dictionary not found" });
     }
 
-    const transformed = direction === "depersonalize"
-      ? depersonalize(text, dictionary.entries)
-      : personalize(text, dictionary.entries);
+    const transformed = transformWithDictionary(direction, text, dictionary);
 
     if (direction === "personalize") {
       return {
@@ -149,6 +147,33 @@ app.post<{
   }
 );
 
+app.post<{
+  Body: {
+    direction?: TransformDirection;
+    dictionaryId?: string;
+    dictionaryName?: string;
+    text?: string;
+  };
+}>("/api/dictionary-transform", async (request, reply) => {
+  const { direction, dictionaryId, dictionaryName } = request.body;
+  if (direction !== "depersonalize" && direction !== "personalize") {
+    return reply.code(400).send({ error: "Unknown transform direction" });
+  }
+  if (!dictionaryId && !dictionaryName) {
+    return reply.code(400).send({ error: "dictionaryId or dictionaryName is required" });
+  }
+
+  const { dictionaries } = await dictionaryStore.getDictionary();
+  const dictionary = dictionaries.find((item) =>
+    dictionaryId ? item.id === dictionaryId : item.name === dictionaryName
+  );
+  if (!dictionary) {
+    return reply.code(404).send({ error: "Dictionary not found" });
+  }
+
+  return transformWithDictionary(direction, request.body.text || "", dictionary);
+});
+
 try {
   await app.listen({ host: config.host, port: config.port });
 } catch (error) {
@@ -164,4 +189,10 @@ function technicalError(error: unknown): string {
   const cause = error.cause as { code?: unknown } | undefined;
   const code = typeof cause?.code === "string" ? ` (${cause.code})` : "";
   return `${error.name}: ${error.message}${code}`;
+}
+
+function transformWithDictionary(direction: TransformDirection, text: string, dictionary: Dictionary) {
+  return direction === "depersonalize"
+    ? depersonalize(text, dictionary.entries, dictionary)
+    : personalize(text, dictionary.entries, dictionary);
 }

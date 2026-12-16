@@ -17,6 +17,8 @@ type StoredDictionaries = {
 type NormalizedSaveDictionary = {
   id?: string;
   name: string;
+  placeholderPrefix: string;
+  placeholderSuffix: string;
   entries: NormalizedSaveEntry[];
 };
 
@@ -49,6 +51,8 @@ export class JsonDictionaryStore {
       dictionaries: normalized.map((dictionary, index) => ({
         id: dictionary.id || stableId(`dictionary:${dictionary.name}:${index}`),
         name: dictionary.name,
+        placeholderPrefix: dictionary.placeholderPrefix,
+        placeholderSuffix: dictionary.placeholderSuffix,
         entries: dictionary.entries.map((entry) => ({
           id: entry.id || stableId(`${dictionary.name}:${entry.placeholder}`),
           placeholder: entry.placeholder,
@@ -83,7 +87,7 @@ export class JsonDictionaryStore {
       await mkdir(path.dirname(this.filePath), { recursive: true });
       await writeFile(
         this.filePath,
-        JSON.stringify({ dictionaries: [{ id: stableId("dictionary:Default:0"), name: "Default", entries: [] }] }, null, 2) +
+        JSON.stringify({ dictionaries: [{ id: stableId("dictionary:Default:0"), name: "Default", placeholderPrefix: "{", placeholderSuffix: "}", entries: [] }] }, null, 2) +
           "\n",
         "utf8"
       );
@@ -103,21 +107,31 @@ function normalizeSaveDictionaries(dictionaries: SaveDictionary[]): NormalizedSa
     }
     seen.add(nameKey);
 
+    const placeholderPrefix = normalizeDelimiter(dictionary.placeholderPrefix, "{", "prefix", name);
+    const placeholderSuffix = normalizeDelimiter(dictionary.placeholderSuffix, "}", "suffix", name);
+
     result.push({
       id: dictionary.id,
       name,
-      entries: normalizeSaveEntries(dictionary.entries || [], name)
+      placeholderPrefix,
+      placeholderSuffix,
+      entries: normalizeSaveEntries(dictionary.entries || [], name, placeholderPrefix, placeholderSuffix)
     });
   }
 
   if (!result.length) {
-    result.push({ name: "Default", entries: [] });
+    result.push({ name: "Default", placeholderPrefix: "{", placeholderSuffix: "}", entries: [] });
   }
 
   return result;
 }
 
-function normalizeSaveEntries(entries: SaveDictionaryEntry[], dictionaryName: string): NormalizedSaveEntry[] {
+function normalizeSaveEntries(
+  entries: SaveDictionaryEntry[],
+  dictionaryName: string,
+  placeholderPrefix: string,
+  placeholderSuffix: string
+): NormalizedSaveEntry[] {
   const seen = new Set<string>();
   const result: NormalizedSaveEntry[] = [];
 
@@ -126,7 +140,7 @@ function normalizeSaveEntries(entries: SaveDictionaryEntry[], dictionaryName: st
     if (!placeholder) {
       continue;
     }
-    validatePlaceholder(placeholder);
+    validatePlaceholder(placeholder, placeholderPrefix, placeholderSuffix);
 
     const key = placeholder.toLocaleLowerCase();
     if (seen.has(key)) {
@@ -148,13 +162,21 @@ function sortEntries(entries: NormalizedSaveEntry[]): NormalizedSaveEntry[] {
 function normalizeStoredDictionaries(stored: StoredDictionaries): Dictionary[] {
   const dictionaries = stored.dictionaries?.length
     ? stored.dictionaries
-    : [{ id: stableId("dictionary:Default:0"), name: "Default", entries: stored.entries || [] }];
+    : [{
+        id: stableId("dictionary:Default:0"),
+        name: "Default",
+        placeholderPrefix: "{",
+        placeholderSuffix: "}",
+        entries: stored.entries || []
+      }];
 
   return dictionaries.map((dictionary, index) => {
     const name = (dictionary.name || "").trim() || `Dictionary ${index + 1}`;
     return {
       id: dictionary.id || stableId(`dictionary:${name}:${index}`),
       name,
+      placeholderPrefix: normalizeStoredDelimiter(dictionary.placeholderPrefix, "{"),
+      placeholderSuffix: normalizeStoredDelimiter(dictionary.placeholderSuffix, "}"),
       entries: normalizeStoredEntries(dictionary.entries || [], name)
     };
   });
@@ -180,13 +202,25 @@ function readSaveValue(value: string | { value: string }): string {
   return (typeof value === "string" ? value : value.value || "").trim();
 }
 
-function validatePlaceholder(placeholder: string): void {
+function validatePlaceholder(placeholder: string, prefix: string, suffix: string): void {
   if (!placeholder.trim()) {
     throw new DictionaryValidationError("Placeholder cannot be empty");
   }
-  if (placeholder.includes("{") || placeholder.includes("}") || /[\r\n]/.test(placeholder)) {
+  if (placeholder.includes(prefix) || placeholder.includes(suffix) || /[\r\n]/.test(placeholder)) {
     throw new DictionaryValidationError(`Invalid placeholder: ${placeholder}`);
   }
+}
+
+function normalizeDelimiter(value: string | undefined, fallback: string, label: string, dictionaryName: string): string {
+  const delimiter = value === undefined ? fallback : value;
+  if (!delimiter || /[\r\n]/.test(delimiter) || delimiter.length > 16) {
+    throw new DictionaryValidationError(`Invalid placeholder ${label} in ${dictionaryName}`);
+  }
+  return delimiter;
+}
+
+function normalizeStoredDelimiter(value: string | undefined, fallback: string): string {
+  return value && !/[\r\n]/.test(value) ? value : fallback;
 }
 
 function dedupeValues(values: string[]): string[] {

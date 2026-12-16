@@ -18,6 +18,8 @@ export async function saveDictionaries(dictionaries: EditableDictionary[]): Prom
       dictionaries: dictionaries.map((dictionary) => ({
         id: dictionary.id,
         name: dictionary.name.trim(),
+        placeholderPrefix: dictionary.placeholderPrefix,
+        placeholderSuffix: dictionary.placeholderSuffix,
         entries: dictionary.entries.map((entry) => ({
           id: entry.id,
           placeholder: entry.placeholder,

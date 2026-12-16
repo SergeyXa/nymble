@@ -1,28 +1,33 @@
-import type { DictionaryEntry, Replacement, TransformResult } from "./types.js";
+import type { DictionaryEntry, PlaceholderSyntax, Replacement, TransformResult } from "./types.js";
 
 type Candidate = {
   value: string;
   placeholder: string;
 };
 
-export function depersonalize(text: string, entries: DictionaryEntry[]): TransformResult {
+const defaultSyntax: PlaceholderSyntax = { placeholderPrefix: "{", placeholderSuffix: "}" };
+
+export function depersonalize(text: string, entries: DictionaryEntry[], syntax: PlaceholderSyntax = defaultSyntax): TransformResult {
   const candidates = entries
-    .flatMap((entry) => entry.values.map((value) => ({ value: value.value, placeholder: formatPlaceholder(entry.placeholder) })))
+    .flatMap((entry) => entry.values.map((value) => ({ value: value.value, placeholder: formatPlaceholder(entry.placeholder, syntax) })))
     .filter((candidate) => candidate.value.length > 0)
     .sort((a, b) => b.value.length - a.value.length);
 
   const replacements: Replacement[] = [];
   let resultText = "";
   let cursor = 0;
+  const formattedPlaceholders = entries
+    .map((entry) => formatPlaceholder(entry.placeholder, syntax))
+    .sort((left, right) => right.length - left.length);
 
   while (cursor < text.length) {
-    if (text[cursor] === "{") {
-      const end = text.indexOf("}", cursor + 1);
-      if (end !== -1) {
-        resultText += text.slice(cursor, end + 1);
-        cursor = end + 1;
-        continue;
-      }
+    const existingPlaceholder = formattedPlaceholders.find((placeholder) =>
+      text.slice(cursor, cursor + placeholder.length).toLocaleLowerCase() === placeholder.toLocaleLowerCase()
+    );
+    if (existingPlaceholder) {
+      resultText += text.slice(cursor, cursor + existingPlaceholder.length);
+      cursor += existingPlaceholder.length;
+      continue;
     }
 
     const match = findCandidateAt(text, cursor, candidates);
@@ -49,18 +54,26 @@ export function depersonalize(text: string, entries: DictionaryEntry[]): Transfo
   return { resultText, replacements };
 }
 
-export function personalize(text: string, entries: DictionaryEntry[]): TransformResult {
+export function personalize(text: string, entries: DictionaryEntry[], syntax: PlaceholderSyntax = defaultSyntax): TransformResult {
   const primaryValues = new Map(
     entries
       .filter((entry) => entry.values[0]?.value)
-      .map((entry) => [formatPlaceholder(entry.placeholder).toLocaleLowerCase(), entry] as const)
+      .map((entry) => [formatPlaceholder(entry.placeholder, syntax).toLocaleLowerCase(), entry] as const)
   );
 
   const replacements: Replacement[] = [];
   let resultText = "";
   let cursor = 0;
 
-  for (const match of text.matchAll(/\{[^{}\r\n]+\}/g)) {
+  const placeholderPattern = [...primaryValues.keys()]
+    .sort((left, right) => right.length - left.length)
+    .map(escapeRegExp)
+    .join("|");
+  if (!placeholderPattern) {
+    return { resultText: text, replacements: [] };
+  }
+
+  for (const match of text.matchAll(new RegExp(placeholderPattern, "giu"))) {
     const placeholder = match[0];
     const offset = match.index;
     resultText += text.slice(cursor, offset);
@@ -76,7 +89,7 @@ export function personalize(text: string, entries: DictionaryEntry[]): Transform
     replacements.push({
       sourceText: placeholder,
       replacementText,
-      placeholder: formatPlaceholder(entry.placeholder),
+      placeholder: formatPlaceholder(entry.placeholder, syntax),
       start: offset,
       end: offset + placeholder.length,
       resultStart,
@@ -91,8 +104,12 @@ export function personalize(text: string, entries: DictionaryEntry[]): Transform
   return { resultText, replacements };
 }
 
-function formatPlaceholder(name: string): string {
-  return `{${name}}`;
+function formatPlaceholder(name: string, syntax: PlaceholderSyntax): string {
+  return `${syntax.placeholderPrefix}${name}${syntax.placeholderSuffix}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function findCandidateAt(text: string, start: number, candidates: Candidate[]): Candidate | undefined {

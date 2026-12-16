@@ -2,6 +2,8 @@
   "dictionaries": [
     {
       "name": "{Work}",
+      "placeholderPrefix": "{",
+      "placeholderSuffix": "}",
       "entries": [
         {
           "placeholder": "ES company",
@@ -46,6 +48,8 @@
     },
     {
       "name": "{Personal}",
+      "placeholderPrefix": "{",
+      "placeholderSuffix": "}",
       "entries": [
         {
           "placeholder": "TJ name",

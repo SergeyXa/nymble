@@ -13,6 +13,8 @@ export type DictionaryEntry = {
 export type Dictionary = {
   id: string;
   name: string;
+  placeholderPrefix: string;
+  placeholderSuffix: string;
   entries: DictionaryEntry[];
 };
 
@@ -25,7 +27,14 @@ export type SaveDictionaryEntry = {
 export type SaveDictionary = {
   id?: string;
   name: string;
+  placeholderPrefix?: string;
+  placeholderSuffix?: string;
   entries: SaveDictionaryEntry[];
+};
+
+export type PlaceholderSyntax = {
+  placeholderPrefix: string;
+  placeholderSuffix: string;
 };
 
 export type DictionaryResponse = {

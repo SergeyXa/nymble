@@ -13,6 +13,8 @@ export type DictionaryEntry = {
 export type Dictionary = {
   id: string;
   name: string;
+  placeholderPrefix: string;
+  placeholderSuffix: string;
   entries: DictionaryEntry[];
 };
 
@@ -31,5 +33,7 @@ export type EditableDictionary = {
   id?: string;
   localId: string;
   name: string;
+  placeholderPrefix: string;
+  placeholderSuffix: string;
   entries: EditableEntry[];
 };

@@ -19,7 +19,13 @@ export function Page() {
   }
 
   function createDictionary(): EditableDictionary {
-    return { localId: createLocalId("dictionary"), name: "", entries: [createEntry()] };
+    return {
+      localId: createLocalId("dictionary"),
+      name: "",
+      placeholderPrefix: "{",
+      placeholderSuffix: "}",
+      entries: [createEntry()]
+    };
   }
 
   function toEditableDictionary(dictionary: Dictionary): EditableDictionary {
@@ -27,6 +33,8 @@ export function Page() {
       id: dictionary.id,
       localId: createLocalId("dictionary"),
       name: dictionary.name,
+      placeholderPrefix: dictionary.placeholderPrefix || "{",
+      placeholderSuffix: dictionary.placeholderSuffix || "}",
       entries: dictionary.entries.length
         ? dictionary.entries.map((entry) => ({
             id: entry.id,
@@ -120,8 +128,10 @@ export function Page() {
               key={dictionary.localId}
               dictionary={dictionary}
               onChangeName={(name) => updateDictionary(dictionary.localId, (current) => ({ ...current, name }))}
+              onChangePrefix={(placeholderPrefix) => updateDictionary(dictionary.localId, (current) => ({ ...current, placeholderPrefix }))}
+              onChangeSuffix={(placeholderSuffix) => updateDictionary(dictionary.localId, (current) => ({ ...current, placeholderSuffix }))}
               onDelete={() => setDictionaries((current) => current.filter((item) => item.localId !== dictionary.localId))}
-              onAddEntry={() => updateDictionary(dictionary.localId, (current) => ({ ...current, entries: [...current.entries, createEntry()] }))}
+              onAddEntry={() => updateDictionary(dictionary.localId, (current) => ({ ...current, entries: [createEntry(), ...current.entries] }))}
               onChangeEntry={(entryId, update) => updateEntry(dictionary.localId, entryId, update)}
               onDeleteEntry={(entryId) =>
                 updateDictionary(dictionary.localId, (current) => ({
@@ -145,47 +155,88 @@ export function Page() {
 type DictionaryCardProps = {
   dictionary: EditableDictionary;
   onChangeName: (name: string) => void;
+  onChangePrefix: (value: string) => void;
+  onChangeSuffix: (value: string) => void;
   onDelete: () => void;
   onAddEntry: () => void;
   onChangeEntry: (entryId: string, update: (entry: EditableEntry) => EditableEntry) => void;
   onDeleteEntry: (entryId: string) => void;
 };
 
-function DictionaryCard({ dictionary, onChangeName, onDelete, onAddEntry, onChangeEntry, onDeleteEntry }: DictionaryCardProps) {
+function DictionaryCard({ dictionary, onChangeName, onChangePrefix, onChangeSuffix, onDelete, onAddEntry, onChangeEntry, onDeleteEntry }: DictionaryCardProps) {
+  const [collapsed, setCollapsed] = useState(false);
+
   return (
     <section className="dictionary-block border rounded-3 bg-white shadow-sm p-3">
-      <div className="dictionary-block-header d-flex flex-column flex-lg-row align-items-lg-end gap-3 mb-3">
+      <div className="dictionary-block-header d-flex flex-column flex-lg-row align-items-lg-end gap-3">
         <div className="flex-grow-1">
           <label className="form-label">Dictionary name</label>
           <input className="form-control" maxLength={32} placeholder="Client A" value={dictionary.name} onChange={(event) => onChangeName(event.target.value)} />
         </div>
         <div className="d-flex gap-2">
+          <button
+            className="btn btn-outline-secondary icon-button"
+            type="button"
+            aria-label={collapsed ? "Expand dictionary" : "Collapse dictionary"}
+            title={collapsed ? "Expand dictionary" : "Collapse dictionary"}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            <i className={`bi ${collapsed ? "bi-chevron-down" : "bi-chevron-up"}`} aria-hidden="true"></i>
+          </button>
           <button className="btn btn-outline-danger icon-button" type="button" aria-label="Delete dictionary" title="Delete dictionary" onClick={onDelete}>
             <i className="bi bi-trash" aria-hidden="true"></i>
           </button>
         </div>
       </div>
-      <div className="vstack gap-3">
-        {dictionary.entries.map((entry) => (
-          <EntryCard key={entry.localId} entry={entry} onChange={(update) => onChangeEntry(entry.localId, update)} onDelete={() => onDeleteEntry(entry.localId)} />
-        ))}
-      </div>
-      <div className="d-flex justify-content-end mt-3">
-        <button className="btn btn-outline-primary icon-button" type="button" aria-label="Add placeholder" title="Add placeholder" onClick={onAddEntry}>
-          <i className="bi bi-plus-lg" aria-hidden="true"></i>
-        </button>
-      </div>
+      {!collapsed && (
+        <div className="dictionary-block-content">
+          <div className="row g-3 mb-3">
+            <div className="col-sm-6 col-lg-3">
+              <label className="form-label">Placeholder prefix</label>
+              <input className="form-control font-monospace" required maxLength={16} value={dictionary.placeholderPrefix} onChange={(event) => onChangePrefix(event.target.value)} />
+            </div>
+            <div className="col-sm-6 col-lg-3">
+              <label className="form-label">Placeholder suffix</label>
+              <input className="form-control font-monospace" required maxLength={16} value={dictionary.placeholderSuffix} onChange={(event) => onChangeSuffix(event.target.value)} />
+            </div>
+            <div className="col-lg-6 d-flex align-items-end">
+              <div className="form-text mb-2">
+                Example: <code>{dictionary.placeholderPrefix || "…"}CEO{dictionary.placeholderSuffix || "…"}</code>
+              </div>
+            </div>
+          </div>
+          <button className="btn btn-outline-primary mb-3" type="button" onClick={onAddEntry}>
+            <i className="bi bi-plus-lg me-2" aria-hidden="true"></i>
+            Add placeholder
+          </button>
+          <div className="vstack gap-3">
+            {dictionary.entries.map((entry) => (
+              <EntryCard
+                key={entry.localId}
+                entry={entry}
+                prefix={dictionary.placeholderPrefix}
+                suffix={dictionary.placeholderSuffix}
+                onChange={(update) => onChangeEntry(entry.localId, update)}
+                onDelete={() => onDeleteEntry(entry.localId)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
 type EntryCardProps = {
   entry: EditableEntry;
+  prefix: string;
+  suffix: string;
   onChange: (update: (entry: EditableEntry) => EditableEntry) => void;
   onDelete: () => void;
 };
 
-function EntryCard({ entry, onChange, onDelete }: EntryCardProps) {
+function EntryCard({ entry, prefix, suffix, onChange, onDelete }: EntryCardProps) {
   const hintId = `${entry.localId}-placeholder-hint`;
 
   return (
@@ -194,21 +245,18 @@ function EntryCard({ entry, onChange, onDelete }: EntryCardProps) {
         <div className="col-lg-4">
           <label className="form-label">Placeholder name</label>
           <div className="input-group" aria-describedby={hintId}>
-            <span className="input-group-text" aria-hidden="true">{"{"}</span>
+            <span className="input-group-text font-monospace" aria-hidden="true">{prefix}</span>
             <input
               className="form-control"
               maxLength={64}
-              pattern="[^{}\\r\\n]+"
               placeholder="CEO"
-              title="Use a name without curly braces"
+              title="Use a name without the configured prefix, suffix, or line breaks"
               value={entry.placeholder}
               onChange={(event) => onChange((current) => ({ ...current, placeholder: event.target.value }))}
-              onInvalid={(event) => event.currentTarget.setCustomValidity("Placeholder names cannot contain curly braces or line breaks.")}
-              onInput={(event) => event.currentTarget.setCustomValidity("")}
             />
-            <span className="input-group-text" aria-hidden="true">{"}"}</span>
+            <span className="input-group-text font-monospace" aria-hidden="true">{suffix}</span>
           </div>
-          <div id={hintId} className="form-text">Curly braces are added automatically in depersonalized text.</div>
+          <div id={hintId} className="form-text">The configured prefix and suffix are added automatically.</div>
         </div>
         <div className="col-lg-8">
           <label className="form-label">Values</label>
